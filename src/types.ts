@@ -32,6 +32,8 @@ export interface GuardThreat {
   evidence: string;
 }
 
+export type GuardEngine = "rules" | "ensemble";
+
 export interface GuardInput {
   content: string;
   surface: GuardSurface;
@@ -45,7 +47,10 @@ export interface GuardResult {
   allowed: boolean;
   decision: GuardDecision;
   score: number;
+  engine: GuardEngine;
+  inputHash: string;
   surface: GuardSurface;
+  toolName?: string;
   content: string;
   normalized: string;
   sanitized: string;
@@ -55,14 +60,55 @@ export interface GuardResult {
   latencyMs: number;
 }
 
+export interface SurfacePolicy {
+  reviewThreshold?: number;
+  blockThreshold?: number;
+}
+
+export type ToolRisk = "low" | "medium" | "high" | "critical";
+
+export interface ToolPolicy {
+  risk?: ToolRisk;
+  reviewThreshold?: number;
+  blockThreshold?: number;
+  blockOnReview?: boolean;
+}
+
+export interface GuardIncidentEvent {
+  timestamp: string;
+  result: GuardResult;
+  input: Omit<GuardInput, "content"> & {
+    contentPreview: string;
+  };
+}
+
 export interface GuardPolicy {
   mode?: GuardMode;
   reviewThreshold?: number;
   blockThreshold?: number;
   blockHighRiskTools?: boolean;
   highRiskTools?: string[];
+  maxInputChars?: number;
+  surfaces?: Partial<Record<GuardSurface, SurfacePolicy>>;
+  tools?: Record<string, ToolPolicy>;
+  onDecision?: (event: GuardIncidentEvent) => void | Promise<void>;
+  onIncident?: (event: GuardIncidentEvent) => void | Promise<void>;
 }
 
 export interface Guard {
   scan(input: GuardInput): Promise<GuardResult>;
+  scanUserPrompt(content: string, input?: Omit<GuardInput, "content" | "surface">): Promise<GuardResult>;
+  scanToolOutput(toolName: string, output: unknown, input?: Omit<GuardInput, "content" | "surface" | "toolName">): Promise<GuardResult>;
+  scanToolCall(toolName: string, args: unknown, input?: Omit<GuardInput, "content" | "surface" | "toolName">): Promise<GuardResult>;
+  scanMemoryWrite(content: string, input?: Omit<GuardInput, "content" | "surface">): Promise<GuardResult>;
+  scanMemoryRead(content: string, input?: Omit<GuardInput, "content" | "surface">): Promise<GuardResult>;
+  wrapTool<TArgs extends unknown[], TResult>(
+    toolName: string,
+    fn: (...args: TArgs) => Promise<TResult> | TResult,
+    options?: {
+      scanArgs?: boolean;
+      scanResult?: boolean;
+      input?: Omit<GuardInput, "content" | "surface" | "toolName">;
+    },
+  ): (...args: TArgs) => Promise<TResult>;
 }
