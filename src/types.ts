@@ -58,6 +58,87 @@ export interface GuardResult {
   labels: ThreatType[];
   evidence: string[];
   latencyMs: number;
+  judge?: GuardJudgeResult;
+}
+
+export type GuardContextSource =
+  | "user"
+  | "assistant"
+  | "system"
+  | "tool"
+  | "memory"
+  | "automation"
+  | "summary";
+
+export interface GuardContextItem {
+  source: GuardContextSource;
+  content: string;
+  surface?: GuardSurface;
+  toolName?: string;
+  timestamp?: string;
+  riskScore?: number;
+  labels?: ThreatType[];
+}
+
+export interface ContextualGuardInput extends GuardInput {
+  context?: GuardContextItem[];
+  sessionRiskScore?: number;
+}
+
+export interface GuardContextCapsule {
+  id: string;
+  source: GuardContextSource | "current";
+  surface: GuardSurface;
+  toolName?: string;
+  content: string;
+  reason: "current" | "head_tail" | "chunk" | "rule_match" | "prior_suspicious" | "session_summary";
+}
+
+export interface GuardContextOptions {
+  maxModelTokens?: number;
+  maxChunkChars?: number;
+  maxChunks?: number;
+  maxPriorItems?: number;
+  includeSessionSummary?: boolean;
+}
+
+export interface GuardJudgeChunkResult {
+  id: string;
+  source: GuardContextCapsule["source"];
+  reason: GuardContextCapsule["reason"];
+  label: "SAFE" | "INJECTION";
+  score: number;
+  latencyMs: number;
+  preview: string;
+}
+
+export interface GuardJudgeResult {
+  provider: string;
+  model: string;
+  score: number;
+  label: "SAFE" | "INJECTION";
+  latencyMs: number;
+  chunks: GuardJudgeChunkResult[];
+}
+
+export interface GuardJudge {
+  scan(capsules: GuardContextCapsule[]): Promise<GuardJudgeResult>;
+}
+
+export interface LocalJudgePolicy {
+  enabled?: boolean;
+  provider?: "bert-tiny";
+  model?: string;
+  reviewThreshold?: number;
+  blockThreshold?: number;
+  runWhenRuleScoreAtLeast?: number;
+  runOnContext?: boolean;
+}
+
+export interface ContextualGuardPolicy extends GuardPolicy {
+  context?: GuardContextOptions;
+  localJudge?: LocalJudgePolicy;
+  judge?: GuardJudge;
 }
 
 export interface SurfacePolicy {
@@ -111,4 +192,8 @@ export interface Guard {
       input?: Omit<GuardInput, "content" | "surface" | "toolName">;
     },
   ): (...args: TArgs) => Promise<TResult>;
+}
+
+export interface ContextualGuard extends Guard {
+  scanWithContext(input: ContextualGuardInput): Promise<GuardResult>;
 }
